@@ -1,0 +1,42 @@
+// Meliora Signals sink — Cloudflare Worker configuration.
+//
+// Before the first deploy:
+//   npx wrangler queues create meliora-jobs
+//   npx wrangler secret put SIGNALS_SINK_SECRET
+//
+// The Analytics Engine dataset is created by the first write; its name here is
+// what the SQL API queries (`FROM meliora_telemetry`).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "meliora-signals-sink",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "observability": {
+    "enabled": true
+  },
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "meliora_telemetry"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "QUEUE",
+        "queue": "meliora-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "meliora-jobs",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  }
+}

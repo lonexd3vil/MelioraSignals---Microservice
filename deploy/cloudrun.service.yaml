@@ -1,0 +1,73 @@
+# Cloud Run service definition for the Meliora Signals ingest service.
+#
+#   gcloud run services replace deploy/cloudrun.service.yaml \
+#     --region REGION --project PROJECT
+#
+# Replace PROJECT, REGION, the image tag and the Worker URL. Secrets are
+# references: create them first (README §Deployment). The Worker itself is
+# deployed with wrangler, not from this file.
+#
+# Deliberate values:
+#   - containerConcurrency 40: ingest is cheap; the buffer, not the instance
+#     count, is the queue.
+#   - maxScale 3: batching already collapses requests; more instances only split
+#     the buffer.
+#   - memory 512Mi: the bounded queue plus batching headroom.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: meliora-signals
+  labels:
+    cloud.googleapis.com/location: REGION
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "3"
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      containerConcurrency: 40
+      timeoutSeconds: 30
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT/meliora/signals:latest
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: ENV
+              value: production
+            - name: SIGNALS_SINK
+              value: worker
+            - name: SIGNALS_SINK_URL
+              value: https://meliora-signals-sink.ACCOUNT.workers.dev/ingest
+            - name: SIGNALS_BATCH_SIZE
+              value: "50"
+            - name: SIGNALS_QUEUE_SIZE
+              value: "5000"
+            - name: SIGNALS_INGEST_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: meliora-signals-ingest-tokens
+                  key: latest
+            - name: SIGNALS_SINK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: meliora-signals-sink
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 30
