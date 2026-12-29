@@ -65,6 +65,18 @@ func TestBufferBatchesAndDrains(t *testing.T) {
 	}
 }
 
+// The client is told to send the whole batch again, so nothing of it may stay.
+func TestARefusedBatchLeavesNothingBehind(t *testing.T) {
+	buffer := NewBuffer(&recordingSink{}, 3, 10, time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil)), &Metrics{})
+	buffer.started = true // nothing takes from the queue
+	if err := buffer.Submit(sample(5)); !errors.Is(err, ErrQueueFull) || buffer.Depth() != 0 {
+		t.Fatalf("submit = %v with %d queued", err, buffer.Depth())
+	}
+	if err := buffer.Submit(sample(3)); err != nil || buffer.Depth() != 3 {
+		t.Fatalf("a batch that fits = %v with %d queued", err, buffer.Depth())
+	}
+}
+
 func TestFullQueueIsBackpressure(t *testing.T) {
 	destination := &recordingSink{}
 	// Not started: nothing drains, so the queue fills exactly.
