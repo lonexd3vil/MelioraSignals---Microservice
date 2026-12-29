@@ -85,16 +85,17 @@ a modified point invalidates the request.
 ```json
 {
   "points": [
-    { "indexes": ["device-1", "turn.completed"],
+    { "indexes": ["device-1"],
       "blobs": ["desktop", "1.0.43", "turn.completed", "device-1", "session-1", "{\"model\":\"fast\"}"],
       "doubles": [1796232000, 1.2] }
   ]
 }
 ```
 
-At most 1000 points per call; at most 20 blobs, 20 doubles and 20 indexes per
-point; blobs are strings (≤16 KiB each). Out-of-range lists are truncated,
-invalid points are counted in `rejected`. `202 {"accepted":n,"rejected":m}`.
+At most 250 points per call; at most 20 blobs, 20 doubles and one index per
+point; blobs are strings (≤16 KiB each). These are Analytics Engine's own limits:
+it drops what is over them without an error, so such points are counted in
+`rejected` here. `202 {"accepted":n,"rejected":m}`.
 
 ### `POST /jobs`
 
@@ -112,7 +113,6 @@ Dataset: `meliora_telemetry`. One row per event:
 | Column | Value |
 | --- | --- |
 | `index1` | `device_id` (or empty) |
-| `index2` | `event.name` |
 | `blob1` | `app` |
 | `blob2` | `app_version` |
 | `blob3` | `event.name` |
