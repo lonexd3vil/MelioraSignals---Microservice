@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -76,21 +77,21 @@ func (b *Buffer) Start(parent context.Context) {
 	})
 }
 
-// Submit queues points. It never blocks: a full queue is an error the HTTP
-// layer turns into a retryable 429.
+// Submit queues all points or none. It never blocks: a full queue is an error
+// the HTTP layer turns into a retryable 429, and the client then sends the whole
+// batch again, so a part that stayed would be counted twice.
 func (b *Buffer) Submit(points []model.Point) error {
+	// Held while queueing. Only Submit adds, so the room it sees cannot shrink.
 	b.mu.Lock()
-	started := b.started
-	b.mu.Unlock()
-	if !started {
+	defer b.mu.Unlock()
+	if !b.started {
 		return errors.New("the ingest buffer is not running")
 	}
+	if cap(b.queue)-len(b.queue) < len(points) {
+		return ErrQueueFull
+	}
 	for _, point := range points {
-		select {
-		case b.queue <- point:
-		default:
-			return ErrQueueFull
-		}
+		b.queue <- point
 	}
 	return nil
 }
@@ -111,16 +112,17 @@ func (b *Buffer) Close(ctx context.Context) error {
 		<-b.done
 	})
 	// Drain whatever the flusher left behind, bounded by ctx.
-	remaining := b.drain()
-	if len(remaining) > 0 {
-		if err := b.sink.Write(ctx, remaining); err != nil {
+	var failed error
+	for batch := range slices.Chunk(b.drain(), max(b.batch, 1)) {
+		if err := b.sink.Write(ctx, batch); err != nil {
 			b.metrics.BatchesFailed.Add(1)
-			b.metrics.EventsAbandoned.Add(int64(len(remaining)))
-			return err
+			b.metrics.EventsAbandoned.Add(int64(len(batch)))
+			failed = err
+			continue
 		}
-		b.metrics.EventsSent.Add(int64(len(remaining)))
+		b.metrics.EventsSent.Add(int64(len(batch)))
 	}
-	return nil
+	return failed
 }
 
 func (b *Buffer) run(ctx context.Context) {
