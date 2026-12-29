@@ -14,10 +14,12 @@
  * rather than as an assumption.
  */
 
-const MAX_POINTS = 1000;
+// Analytics Engine takes 250 points from one call of a Worker, and one index per
+// point. It drops anything over that without an error, so it is refused here.
+const MAX_POINTS = 250;
 const MAX_BLOBS = 20;
 const MAX_DOUBLES = 20;
-const MAX_INDEXES = 20;
+const MAX_INDEXES = 1;
 const MAX_SKEW_SECONDS = 300;
 const TIMESTAMP_HEADER = "x-meliora-timestamp";
 const SIGNATURE_HEADER = "x-meliora-signature";
@@ -41,7 +43,7 @@ export default {
     // A daily point with no doubles is enough to tell "no telemetry" from
     // "telemetry pipeline is broken".
     env.ANALYTICS.writeDataPoint({
-      indexes: ["signals", "cron.heartbeat"],
+      indexes: ["signals"],
       blobs: ["signals-sink", "cron", "heartbeat", new Date(event.scheduledTime).toISOString()],
       doubles: [1],
     });
@@ -55,8 +57,8 @@ export default {
       const body = message.body ?? {};
       if (body.kind === "signals.digest") {
         env.ANALYTICS.writeDataPoint({
-          indexes: ["signals", "digest.produced"],
-          blobs: ["signals-sink", "digest", String(body.scope ?? "daily")],
+          indexes: ["signals"],
+          blobs: ["signals-sink", "digest", "produced", String(body.scope ?? "daily")],
           doubles: [1, Number(body.window ?? 0)],
         });
       }
