@@ -206,9 +206,9 @@ func (s *Server) point(batch batchRequest, event eventPayload) (model.Point, boo
 		props = string(event.Props)
 	}
 	point := model.Point{
-		// Two indexes: the device (for one install's history) and the event
-		// name (for aggregate queries). Adding a third multiplies cardinality.
-		Indexes: []string{trimmed(batch.DeviceID, 96), name},
+		// One index, the device. Analytics Engine drops a point with more and
+		// says nothing. The event name is the third blob.
+		Indexes: []string{trimmed(batch.DeviceID, 96)},
 		Blobs: []string{
 			trimmed(batch.App, 32),
 			trimmed(batch.AppVersion, 32),
