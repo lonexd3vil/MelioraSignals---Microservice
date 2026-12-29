@@ -3,11 +3,12 @@ package model
 
 // Point is one Analytics Engine data point.
 //
-// Analytics Engine accepts up to 20 blobs, 20 doubles and 20 indexes per write.
+// Analytics Engine accepts up to 20 blobs, 20 doubles and one index per write.
 // The limits are enforced where a point is built, not where it is sent, so a
 // malformed point never reaches the sink.
 type Point struct {
-	// Indexes are what you filter and group by ("device id", "event name").
+	// Indexes is one value, the device id. With a second one the whole point is
+	// dropped without an error.
 	// They are not free: every distinct combination is cardinality.
 	Indexes []string `json:"indexes,omitempty"`
 	// Blobs are strings stored with the point.
@@ -20,7 +21,9 @@ type Point struct {
 const (
 	MaxBlobs   = 20
 	MaxDoubles = 20
-	MaxIndexes = 20
+	MaxIndexes = 1
+	// MaxPoints is what one call of the Worker may write.
+	MaxPoints = 250
 	// MaxBlobBytes is Analytics Engine's per-blob ceiling.
 	MaxBlobBytes = 16 << 10
 )
