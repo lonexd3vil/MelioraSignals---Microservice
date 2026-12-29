@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lonexd3vil/meliora-signals/internal/model"
 )
 
 // Sink kinds.
@@ -98,6 +100,9 @@ func (c Config) validate() error {
 	}
 	if c.QueueSize < 1 {
 		return fmt.Errorf("SIGNALS_QUEUE_SIZE must be at least 1")
+	}
+	if c.BatchSize > model.MaxPoints {
+		return fmt.Errorf("SIGNALS_BATCH_SIZE must be at most %d, or the sink refuses the batch", model.MaxPoints)
 	}
 	if c.BatchSize < 1 || c.BatchSize > c.QueueSize {
 		return fmt.Errorf("SIGNALS_BATCH_SIZE must be positive and at most SIGNALS_QUEUE_SIZE")
