@@ -39,7 +39,7 @@ Desktop ──POST /v1/events──▶ Meliora Signals (Go) ──signed batch�
 1. An app posts a batch with its ingest token. Unknown fields are ignored, so a
    newer client is not a 400.
 2. Each event becomes one Analytics Engine point:
-   - **indexes:** `[device_id, event.name]`
+   - **indexes:** `[device_id]` (Analytics Engine takes one)
    - **blobs:** `[app, app_version, event.name, device_id, session_id, props JSON]`
    - **doubles:** `[unix seconds of event.at, event.value]`
    That order is the contract; the SQL that reads the dataset depends on it, and
