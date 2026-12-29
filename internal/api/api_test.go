@@ -131,7 +131,7 @@ func TestIngestAcceptsAndFlushes(t *testing.T) {
 		t.Fatalf("sink received %d points", len(h.sink.points))
 	}
 	first := h.sink.points[0]
-	if first.Indexes[1] != "turn.completed" {
+	if len(first.Indexes) != 1 || first.Blobs[2] != "turn.completed" {
 		t.Fatalf("indexes %v", first.Indexes)
 	}
 	if first.Blobs[0] != "desktop" || first.Blobs[5] == "" {
