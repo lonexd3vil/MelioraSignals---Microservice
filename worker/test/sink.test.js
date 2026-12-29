@@ -11,7 +11,12 @@ function fakeEnv(overrides = {}) {
   return {
     env: {
       SIGNALS_SINK_SECRET: SECRET,
-      ANALYTICS: { writeDataPoint: (point) => points.push(point) },
+      // As the real one: too much is dropped, and nobody is told.
+      ANALYTICS: {
+        writeDataPoint: (point) => {
+          if ((point.indexes?.length ?? 0) <= 1 && points.length < 250) points.push(point);
+        },
+      },
       QUEUE: { send: async (job) => jobs.push(job) },
       ...overrides,
     },
@@ -33,8 +38,8 @@ test("a signed batch reaches Analytics Engine", async () => {
   const { env, points } = fakeEnv();
   const body = JSON.stringify({
     points: [
-      { indexes: ["device-1", "turn.completed"], blobs: ["desktop", "turn.completed"], doubles: [1] },
-      { indexes: ["device-1", "panel.opened"], blobs: ["desktop", "panel.opened"], doubles: [2] },
+      { indexes: ["device-1"], blobs: ["desktop", "turn.completed"], doubles: [1] },
+      { indexes: ["device-1"], blobs: ["desktop", "panel.opened"], doubles: [2] },
     ],
   });
   const response = await worker.fetch(await signedRequest("/ingest", body), env);
@@ -43,6 +48,26 @@ test("a signed batch reaches Analytics Engine", async () => {
   assert.equal(answer.accepted, 2);
   assert.equal(points.length, 2);
   assert.equal(points[0].blobs[1], "turn.completed");
+});
+
+test("what Analytics Engine would drop is refused, not accepted", async () => {
+  const { env, points } = fakeEnv();
+  const send = async (list) => {
+    const response = await worker.fetch(
+      await signedRequest("/ingest", JSON.stringify({ points: list })), env);
+    return [response.status, await response.json()];
+  };
+  const point = { indexes: ["device-1"], blobs: ["desktop"] };
+  assert.deepEqual(await send([{ ...point, indexes: ["device-1", "name"] }]), [202, { accepted: 0, rejected: 1 }]);
+  assert.equal((await send(Array(251).fill(point)))[0], 413);
+  assert.deepEqual(await send(Array(250).fill(point)), [202, { accepted: 250, rejected: 0 }]);
+  assert.equal(points.length, 250);
+});
+
+test("the heartbeat arrives", async () => {
+  const { env, points } = fakeEnv();
+  await worker.scheduled({ scheduledTime: Date.now() }, env);
+  assert.equal(points.length, 1);
 });
 
 test("a bad signature is refused", async () => {
